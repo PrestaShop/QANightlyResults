@@ -84,7 +84,7 @@ class DataController extends AbstractController
 
         $execution = $this->executionRepository->findOneByVersionAndDate($branch, $date);
         if ($execution) {
-            $percent = round(($execution->getPasses() * 100) / ($execution->getTests() - $execution->getPending() - $execution->getSkipped()), 2);
+            $percent = $execution->getPassRate();
 
             if ($hexColor) {
                 $color = $percent < 80 ? '#e00707' : ($percent == 100 ? '#76ca00' : '#eba400');
