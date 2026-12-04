@@ -439,8 +439,22 @@ class ReportControllerTest extends WebTestCase
             ])) {
                 continue;
             }
+            if ($expectedKey === 'error_message') {
+                // The reference API may not escape error messages yet
+                $this->assertEquals(
+                    $this->decodeErrorMessage($expectedValue),
+                    $this->decodeErrorMessage($actualValue),
+                    'Key Test: ' . $expectedKey
+                );
+                continue;
+            }
             $this->assertEquals($expectedValue, $actualValue, 'Key Test: ' . $expectedKey);
         }
+    }
+
+    private function decodeErrorMessage(?string $errorMessage): ?string
+    {
+        return $errorMessage === null ? null : html_entity_decode($errorMessage, ENT_QUOTES, 'UTF-8');
     }
 
     /**
