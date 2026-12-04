@@ -2,6 +2,7 @@
 
 namespace App\Tests\Controller;
 
+use App\Repository\ExecutionRepository;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 class DataControllerTest extends WebTestCase
@@ -35,6 +36,9 @@ class DataControllerTest extends WebTestCase
         $this->assertEquals('develop', $content['label']);
         $this->assertArrayHasKey('message', $content);
         $this->assertStringEndsWith('% passed', $content['message']);
+        $execution = static::getContainer()->get(ExecutionRepository::class)->findOneByVersionAndDate('develop', null);
+        $this->assertNotNull($execution);
+        $this->assertEquals($execution->getPassRate() . '% passed', $content['message']);
         $this->assertArrayHasKey('color', $content);
         $this->assertContains($content['color'], ['red', 'orange', 'green']);
     }
