@@ -169,7 +169,10 @@ class ReportSuiteBuilder
             'title' => $test->getTitle(),
             'state' => $test->getState(),
             'duration' => $test->getDuration(),
-            'error_message' => $test->getErrorMessage(),
+            // Rendered as HTML by the nightly board, and messages can embed markup of the tested page
+            'error_message' => $test->getErrorMessage() !== null
+                ? htmlspecialchars($test->getErrorMessage(), ENT_QUOTES, 'UTF-8')
+                : null,
             'stack_trace' => $test->getStackTrace(),
             'diff' => $test->getDiff(),
             'insertion_date' => $test->getInsertionDate()

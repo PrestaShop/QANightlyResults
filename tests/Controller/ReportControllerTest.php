@@ -15,18 +15,38 @@ class ReportControllerTest extends WebTestCase
 
     public static function setUpBeforeClass(): void
     {
-        $data = file_get_contents('https://api-nightly.prestashop-project.org/reports?filter_version=develop&filter_campaign=functional');
-        $data = json_decode($data, true);
-        foreach ($data as $datum) {
-            if ($datum['date'] === self::DATE_RESOURCE) {
-                self::$reportId = $datum['id'];
-                break;
+        $numPage = 1;
+        do {
+            $data = self::getContents('https://api-nightly.prestashop-project.org/reports?filter_version=develop&filter_campaign=functional&limit=100&page=' . $numPage);
+            $data = json_decode($data, true);
+            foreach ($data['reports'] as $datum) {
+                if ($datum['date'] === self::DATE_RESOURCE) {
+                    self::$reportId = $datum['id'];
+                    break;
+                }
             }
-        }
+            ++$numPage;
+        } while (self::$reportId == 0);
 
-        $data = file_get_contents('https://api-nightly.prestashop-project.org/reports/' . self::$reportId);
+        $data = self::getContents('https://api-nightly.prestashop-project.org/reports/' . self::$reportId);
         $data = json_decode($data, true);
         self::$suiteId = min(array_keys($data['suites_data']));
+    }
+
+    private static function getContents(string $url): string
+    {
+        $hCurl = curl_init();
+
+        curl_setopt($hCurl, CURLOPT_URL, $url);
+        curl_setopt($hCurl, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($hCurl, CURLOPT_TIMEOUT, 120);
+        curl_setopt($hCurl, CURLOPT_CONNECTTIMEOUT, 120);
+
+        $result = curl_exec($hCurl);
+
+        curl_close($hCurl);
+
+        return $result;
     }
 
     public function testCorsReports(): void
@@ -419,8 +439,22 @@ class ReportControllerTest extends WebTestCase
             ])) {
                 continue;
             }
+            if ($expectedKey === 'error_message') {
+                // The reference API may not escape error messages yet
+                $this->assertEquals(
+                    $this->decodeErrorMessage($expectedValue),
+                    $this->decodeErrorMessage($actualValue),
+                    'Key Test: ' . $expectedKey
+                );
+                continue;
+            }
             $this->assertEquals($expectedValue, $actualValue, 'Key Test: ' . $expectedKey);
         }
+    }
+
+    private function decodeErrorMessage(?string $errorMessage): ?string
+    {
+        return $errorMessage === null ? null : html_entity_decode($errorMessage, ENT_QUOTES, 'UTF-8');
     }
 
     /**
