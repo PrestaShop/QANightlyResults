@@ -15,10 +15,6 @@ jobs:
       - name: Checkout the repository 🎁
         uses: actions/checkout@v3
 
-      - name: Get branch name
-        id: branch
-        uses: tj-actions/branch-names@v7.0.7
-
       - name: Get tag
         shell: bash
         id: get_tag
@@ -29,6 +25,6 @@ jobs:
         with:
           workflow: production-cd.yml
           repo: PrestaShopCorp/qanightlyresults-cd
-          inputs: '{ "branch": "${{ steps.branch.outputs.current_branch }}", "project": "api-nightly", "repository": "PrestaShop/QANightlyResults", "tag": "${{ steps.get_tag.outputs.TAG }}", "commit": "${{ github.sha }}"}'
+          inputs: '{ "branch": "${{ github.event.release.tag_name }}", "project": "api-nightly", "repository": "PrestaShop/QANightlyResults", "tag": "${{ steps.get_tag.outputs.TAG }}", "commit": "${{ github.sha }}"}'
           token: ${{ secrets.TERRAFORM_ACCESS_TOKEN }}
           ref: 'refs/heads/main'

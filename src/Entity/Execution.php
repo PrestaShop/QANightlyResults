@@ -277,6 +277,20 @@ class Execution
         return $this;
     }
 
+    /**
+     * Skipped tests were not run because of a previous failure (Playwright serial mode): they count as not passed.
+     * Pending tests are the explicit skips, left out.
+     */
+    public function getPassRate(): float
+    {
+        $executedTests = (int) $this->tests - (int) $this->pending;
+        if ($executedTests <= 0) {
+            return 0.0;
+        }
+
+        return round(((int) $this->passes * 100) / $executedTests, 2);
+    }
+
     public function getBrokenSinceLast(): ?int
     {
         return $this->broken_since_last;
