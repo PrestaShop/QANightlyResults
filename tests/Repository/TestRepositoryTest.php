@@ -41,8 +41,8 @@ class TestRepositoryTest extends KernelTestCase
 
     public function testFindComparisonDateExcludesLoginSteps(): void
     {
-        $previous = $this->createExecution('2024-01-01 00:00:00', 'passed');
-        $current = $this->createExecution('2024-01-02 00:00:00', 'failed');
+        $previous = $this->createExecution('2024-01-01 00:00:00', array_fill_keys(self::IDENTIFIERS, 'passed'));
+        $current = $this->createExecution('2024-01-02 00:00:00', array_fill_keys(self::IDENTIFIERS, 'failed'));
         $this->entityManager->flush();
 
         /** @var TestRepository $repository */
@@ -57,7 +57,40 @@ class TestRepositoryTest extends KernelTestCase
         }
     }
 
-    private function createExecution(string $date, string $state): Execution
+    public function testFindComparisonDatePairsTestsByIdentifier(): void
+    {
+        $previous = $this->createExecution('2024-01-01 00:00:00', [
+            'functional_BO_orders_fixed' => 'failed',
+            'functional_BO_orders_broken' => 'passed',
+            'functional_BO_orders_stillFailing' => 'failed',
+            'functional_BO_orders_stillPassing' => 'passed',
+            'functional_BO_orders_removed' => 'failed',
+        ]);
+        $current = $this->createExecution('2024-01-02 00:00:00', [
+            'functional_BO_orders_fixed' => 'passed',
+            'functional_BO_orders_broken' => 'failed',
+            'functional_BO_orders_stillFailing' => 'failed',
+            'functional_BO_orders_stillPassing' => 'passed',
+            'functional_BO_orders_added' => 'failed',
+        ]);
+        $this->entityManager->flush();
+
+        /** @var TestRepository $repository */
+        $repository = $this->entityManager->getRepository(Test::class);
+        $transitions = array_map(
+            fn (array $datum): string => $datum['old_test_state'] . ' > ' . $datum['current_test_state'],
+            $repository->findComparisonDate($current, $previous)
+        );
+        sort($transitions);
+
+        // A test present in one report only, or passing in both, is left out
+        $this->assertSame(['failed > failed', 'failed > passed', 'passed > failed'], $transitions);
+    }
+
+    /**
+     * @param array<string, string> $states State of each test, by identifier
+     */
+    private function createExecution(string $date, array $states): Execution
     {
         $execution = (new Execution())
             ->setRef(date('YmdHis', (int) strtotime($date)))
@@ -71,12 +104,12 @@ class TestRepositoryTest extends KernelTestCase
         $suite = (new Suite())
             ->setUuid(uniqid())
             ->setTitle('Suite')
-            ->setHasFailures($state === 'failed')
+            ->setHasFailures(in_array('failed', $states, true))
             ->setInsertionDate(new \DateTime());
         $execution->addSuite($suite);
         $this->persist($suite);
 
-        foreach (self::IDENTIFIERS as $identifier) {
+        foreach ($states as $identifier => $state) {
             $test = (new Test())
                 ->setUuid(uniqid())
                 ->setIdentifier($identifier)
