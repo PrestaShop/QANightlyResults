@@ -5,7 +5,6 @@ namespace App\Repository;
 use App\Entity\Execution;
 use App\Entity\Test;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
-use Doctrine\ORM\Query\Expr;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
@@ -26,30 +25,54 @@ class TestRepository extends ServiceEntityRepository
     /**
      * Get comparison data between current report and precedent report
      *
-     * @return array<int, array{'old_test_state': string, 'current_test_state': string}>
+     * @return array<int, array{'old_test_state': string|null, 'current_test_state': string|null}>
      */
     public function findComparisonDate(Execution $current, Execution $previous): array
     {
-        return $this->createQueryBuilder('t1')
-            ->select([
-                't1.state as old_test_state',
-                't2.state as current_test_state',
-            ])
-            ->join('t1.suite', 's1')
-            ->leftJoin(Test::class, 't2', Expr\Join::WITH, 't2.identifier IS NOT NULL AND t2.identifier = t1.identifier')
-            ->join('t2.suite', 's2')
-            ->where('s1.execution = :previous')
-            ->andWhere('s2.execution = :current')
+        // Paired here and not by a SQL join: no index links an identifier to an execution,
+        // so the database compares every test of a report with every test of the other one
+        $previousStates = $this->findStatesByIdentifier($previous);
+
+        $data = [];
+        foreach ($this->findStatesByIdentifier($current) as $identifier => $currentStates) {
+            foreach ($previousStates[$identifier] ?? [] as $previousState) {
+                foreach ($currentStates as $currentState) {
+                    if ($previousState === 'failed' || $currentState === 'failed') {
+                        $data[] = [
+                            'old_test_state' => $previousState,
+                            'current_test_state' => $currentState,
+                        ];
+                    }
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
+     * @return array<int|string, array<int, string|null>>
+     */
+    private function findStatesByIdentifier(Execution $execution): array
+    {
+        $tests = $this->createQueryBuilder('t')
+            ->select(['t.identifier', 't.state'])
+            ->join('t.suite', 's')
+            ->where('s.execution = :execution')
             // Identifiers are prefixed by the base context of the test file (e.g. `functional_BO_login_loginBO`)
-            ->andWhere('t1.identifier != :loginIdentifier AND t1.identifier NOT LIKE :loginIdentifierSuffix ESCAPE \'!\'')
-            ->andWhere('t2.identifier != :loginIdentifier AND t2.identifier NOT LIKE :loginIdentifierSuffix ESCAPE \'!\'')
-            ->andWhere('(t1.state = \'failed\') OR (t2.state = \'failed\')')
-            ->setParameter('previous', $previous)
-            ->setParameter('current', $current)
+            ->andWhere('t.identifier != :loginIdentifier AND t.identifier NOT LIKE :loginIdentifierSuffix ESCAPE \'!\'')
+            ->setParameter('execution', $execution)
             ->setParameter('loginIdentifier', 'loginBO')
             ->setParameter('loginIdentifierSuffix', '%!_loginBO')
             ->getQuery()
-            ->getResult()
+            ->getArrayResult()
         ;
+
+        $states = [];
+        foreach ($tests as $test) {
+            $states[$test['identifier']][] = $test['state'];
+        }
+
+        return $states;
     }
 }
